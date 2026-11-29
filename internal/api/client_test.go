@@ -80,3 +80,14 @@ func TestEnvelope(t *testing.T) {
 		t.Fatalf("auth: %v", err)
 	}
 }
+
+func TestRefusalWithoutMessageIsExplained(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`{"success":false,"message":null,"data":{"values":["123","Төмс ","0"],"items":[]},"code":"200"}`))
+	}))
+	defer srv.Close()
+	_, err := New(srv.URL).Do(context.Background(), "POST", "/basket/add/123/1/0", nil, nil)
+	if err == nil || err.Error() != "emartmall: Төмс: out of stock (нөөц хүрэлцэхгүй байна) (code 200)" {
+		t.Fatalf("err = %v", err)
+	}
+}

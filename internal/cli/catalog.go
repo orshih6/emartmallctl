@@ -96,7 +96,7 @@ var sortColumns = map[string]string{
 	"relevance":  "",
 	"price":      "currentprice_asc",
 	"price-desc": "currentprice_desc",
-	"new":        "date_desc",
+	"updated":    "updateddate_desc", // last changed first; "date_desc" is ignored here
 	"rating":     "rate_desc",
 }
 

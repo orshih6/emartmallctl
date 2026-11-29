@@ -107,7 +107,7 @@ blocked in the client itself.`,
 		Version:       buildVersion(),
 	}
 	root.PersistentFlags().BoolVar(&flagJSON, "json", false, "print the API's data as JSON")
-	root.PersistentFlags().StringVar(&flagStore, "store", "", `store code sent as x-store-x ("03" Emart, "51" NoBrand; see the stores command)`)
+	root.PersistentFlags().StringVar(&flagStore, "store", "", `store code sent as x-store-x (see the stores command; "51" is NoBrand)`)
 
 	root.AddCommand(
 		searchCmd(), suggestCmd(), productCmd(), categoriesCmd(),

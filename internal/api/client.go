@@ -190,6 +190,9 @@ func (c *Client) Do(ctx context.Context, method, path string, body, out any) (js
 		if env.Code != nil {
 			e.Code = *env.Code
 		}
+		if e.Message == "" {
+			e.Message = explain(e.Code, env.Data)
+		}
 		return env.Data, e
 	}
 	if out != nil && len(env.Data) > 0 && string(env.Data) != "null" {
@@ -207,3 +210,39 @@ func (c *Client) Get(ctx context.Context, path string, out any) (json.RawMessage
 
 // Seg escapes one path segment (search words are Cyrillic).
 func Seg(s string) string { return url.PathEscape(s) }
+
+// codeMessages are the site's own texts for refusals that come with no
+// message (from its JS bundle). {name} and {qty} come from data.values.
+var codeMessages = map[string]string{
+	"200": "{name}: out of stock (нөөц хүрэлцэхгүй байна)",
+	"201": "{name} in the cart is out of stock: check the cart",
+	"202": "{name}: at most {qty} can be bought",
+	"203": "{name} cannot be sold now: remove it from the cart",
+	"204": "{name}: at least {qty} must be bought",
+	"207": "{name}: at least {qty} must be bought",
+	"208": "{name} from the order cannot be added; {qty} other products were added",
+	"210": "products in the cart are out of stock: check the cart",
+	"639": "{name} cannot be delivered",
+}
+
+func explain(code string, data json.RawMessage) string {
+	tmpl, ok := codeMessages[code]
+	if !ok {
+		return ""
+	}
+	var d struct {
+		Values []any `json:"values"`
+	}
+	_ = json.Unmarshal(data, &d)
+	val := func(i int) string {
+		if i < len(d.Values) && d.Values[i] != nil {
+			return strings.TrimSpace(fmt.Sprint(d.Values[i]))
+		}
+		return "?"
+	}
+	name := val(1)
+	if name == "?" {
+		name = val(0)
+	}
+	return strings.NewReplacer("{name}", name, "{qty}", val(2)).Replace(tmpl)
+}

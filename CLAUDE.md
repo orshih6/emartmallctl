@@ -37,3 +37,8 @@ Learned from the site's JS bundle (`www.emartmall.mn/static/js/main.*.js`) and l
 - Orders: `GET /order/all`, `/order/pending`, `/order/detail/{id}` → `{info, items}`.
 - `/category/products/...` returns nothing; browse with search `catId` instead.
 - Names: `firstname` and `lastname` often both hold the full name (`fullName` handles it).
+- Search sorts: `orderColumn` `date_desc` is ignored by `/search/elastic`; `updateddate_desc` works
+  (last changed first, hence `--sort updated`). The discount/new listings do take `date_desc`.
+- `/customer/store` gives Emart's code as `03` signed out and the address's sector (e.g. `07`) signed in.
+- A refused cart add has `message:null` and a `code` plus `data.values` `[sku, name, qty]`. Code `200` is
+  "out of stock", even for products search marks `isavailable`. Texts are in `api.codeMessages`.

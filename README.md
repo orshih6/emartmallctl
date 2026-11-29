@@ -15,13 +15,13 @@ make install          # → $GOBIN
 
 | Command | What it does |
 |---|---|
-| `search <words>` | Search. `--sort relevance\|price\|price-desc\|new\|rating`, `--min/--max ₮`, `--brand ID`, `--limit`, `--page`, `--facets` (brands and categories in the results) |
+| `search <words>` | Search. `--sort relevance\|price\|price-desc\|updated\|rating`, `--min/--max ₮`, `--brand ID`, `--limit`, `--page`, `--facets` (brands and categories in the results) |
 | `search --cat ID` | Browse a category |
 | `suggest <word>` | Search words the site suggests, with product counts |
 | `product <sku>` | Price (and the old price when discounted), unit price, brand, link. `--desc` adds the description |
 | `categories` | Category tree; `--parent ID`, `--flat` |
 | `discounts`, `new` | Products on sale / new products; `--sort`, `--limit`, `--page` |
-| `stores` | Store codes for `--store` (`03` Emart, `51` NoBrand) |
+| `stores` | Store codes for `--store` (Emart is `03` signed out, `07` for this account; NoBrand `51`) |
 | `api <path>` | GET any API path, print its data as JSON |
 
 ## Signed in
