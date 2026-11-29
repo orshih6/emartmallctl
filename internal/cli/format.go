@@ -51,6 +51,56 @@ func priceText(price, current, discount, salePercent float64) string {
 	return tugrik(current)
 }
 
+// truthy reads the site's flags, which are true/false in search and 1/0 elsewhere.
+func (r rec) truthy(key string) bool {
+	switch v := r[key].(type) {
+	case bool:
+		return v
+	case float64:
+		return v != 0
+	case string:
+		return v == "1" || v == "true"
+	}
+	return false
+}
+
+// perKg is the kilogram price of a product sold by weight. Such products are
+// sold in portions of saleweight grams, and price is the price of one portion.
+func perKg(r rec) float64 {
+	if !r.truthy("issalekg") {
+		return 0
+	}
+	if v := r.num("totprice", "volumeprice"); v > 0 {
+		return v
+	}
+	price := r.num("saleprice")
+	if price <= 0 {
+		price = r.num("currentprice", "price")
+	}
+	if w := r.num("saleweight"); w > 0 && price > 0 {
+		return math.Round(price * 1000 / w)
+	}
+	return 0
+}
+
+// portionText is "550гр portion, 9,900₮/kg" for a product sold by weight.
+func portionText(r rec) string {
+	kg := perKg(r)
+	if kg == 0 {
+		return ""
+	}
+	tag := r.str("pricetag")
+	if tag == "" {
+		if w := r.num("saleweight"); w > 0 {
+			tag = strconv.FormatFloat(w, 'f', -1, 64) + "гр"
+		}
+	}
+	if tag == "" {
+		return tugrik(kg) + "/kg"
+	}
+	return tag + " portion, " + tugrik(kg) + "/kg"
+}
+
 func newTable(w io.Writer) *tabwriter.Writer {
 	return tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
 }

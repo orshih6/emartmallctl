@@ -21,7 +21,7 @@ make install          # → $GOBIN
 | `product <sku>` | Price (and the old price when discounted), unit price, brand, link. `--desc` adds the description |
 | `categories` | Category tree; `--parent ID`, `--flat` |
 | `discounts`, `new` | Products on sale / new products; `--sort`, `--limit`, `--page` |
-| `stores` | Store codes for `--store` (Emart is `03` signed out, `07` for this account; NoBrand `51`) |
+| `stores` | Store codes for `--store` (NoBrand is `51`) |
 | `api <path>` | GET any API path, print its data as JSON |
 
 ## Signed in
@@ -43,4 +43,14 @@ Only the token is kept, in `~/Library/Application Support/emartmallctl/session.j
 
 Every command takes `--json` for the API's own data.
 
-Exit statuses: `3` not signed in / session expired, `4` the API refused, `6` blocked path, `130` interrupted.
+**Which store.** Signed in, every command uses the store of your main delivery address, like the website
+(it is looked up once and kept in the session). That hides products your store does not carry:
+`--store all` shows every store, `--store 51` NoBrand.
+
+**Products sold by weight** (loose fruit and vegetables) come in fixed portions: "550гр portion,
+9,900₮/kg" means one piece is about 550 g and costs 5,445₮. Quantities are whole portions.
+
+**Refusals** are explained in words: "not enough in stock, 67 left". Emart often reports zero online stock
+for loose produce even when search lists it as available.
+
+Exit statuses: `3` not signed in / session expired, `4` the API refused, `5` the site could not be reached, `6` blocked path, `130` interrupted.

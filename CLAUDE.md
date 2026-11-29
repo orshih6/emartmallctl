@@ -15,6 +15,11 @@ finishing; tests use a local fake server and never contact Emart.
   `EMARTMALL_API_URL` comes only from the real environment, so no file can send the token elsewhere.
 - Writes (cart, wishlist) are never retried: an answer that never came may still have changed the cart.
 - No real account data (names, addresses, orders) in tests or docs.
+- Signed in, the store (`x-store-x`) defaults to the main address's `sectorcd`, kept in the session
+  (`store_checked` stops repeat lookups). Without it searches list products the address cannot get
+  (bread: 119 against 49). `--store all` sends none.
+- A session file that cannot be read means signed out with a warning, never a failed public command.
+- `cli_test.go` runs every command against a fake server; keep a test beside each fix to a real answer.
 
 ## Things that are true of the API
 
@@ -40,5 +45,12 @@ Learned from the site's JS bundle (`www.emartmall.mn/static/js/main.*.js`) and l
 - Search sorts: `orderColumn` `date_desc` is ignored by `/search/elastic`; `updateddate_desc` works
   (last changed first, hence `--sort updated`). The discount/new listings do take `date_desc`.
 - `/customer/store` gives Emart's code as `03` signed out and the address's sector (e.g. `07`) signed in.
+  `/customer` has `main.sectorcd` (can be null) and `addrs[].sectorcd`/`ismain`.
+- Cart rows: `price` is before the sale, `saleprice` the unit sale price, `amount` the line total,
+  `discountamount` the line saving. Search and product use `currentprice`/`discountprice` instead.
+- Sold by weight: `issalekg` (bool in search, 1/0 elsewhere), `saleweight` grams per portion, `pricetag`
+  ("550гр"), `price` per portion, `totprice` per kg in product detail. The cart quantity is portions.
+- Loose produce (`2400…` SKUs) is often refused with code 200 and `values[2]` "0" at any quantity.
+- Product descriptions can be only `<img>` tags; `product --desc` lists the picture links then.
 - A refused cart add has `message:null` and a `code` plus `data.values` `[sku, name, qty]`. Code `200` is
   "out of stock", even for products search marks `isavailable`. Texts are in `api.codeMessages`.

@@ -87,7 +87,7 @@ func TestRefusalWithoutMessageIsExplained(t *testing.T) {
 	}))
 	defer srv.Close()
 	_, err := New(srv.URL).Do(context.Background(), "POST", "/basket/add/123/1/0", nil, nil)
-	if err == nil || err.Error() != "emartmall: Төмс: out of stock (нөөц хүрэлцэхгүй байна) (code 200)" {
+	if err == nil || err.Error() != "emartmall: Төмс: not enough in stock (нөөц хүрэлцэхгүй байна), none left (code 200)" {
 		t.Fatalf("err = %v", err)
 	}
 }

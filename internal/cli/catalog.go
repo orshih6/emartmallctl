@@ -3,6 +3,7 @@ package cli
 import (
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -53,6 +54,7 @@ type searchResult struct {
 		} `json:"total"`
 		Hits []struct {
 			Source hit `json:"_source"`
+			Raw    rec `json:"-"`
 		} `json:"hits"`
 	} `json:"hits"`
 	Aggregations struct {
@@ -162,6 +164,19 @@ func searchCmd() *cobra.Command {
 			if err := json.Unmarshal(raw, &res); err != nil {
 				return fmt.Errorf("reading the search answer: %w", err)
 			}
+			var loose struct {
+				Hits struct {
+					Hits []struct {
+						Source rec `json:"_source"`
+					} `json:"hits"`
+				} `json:"hits"`
+			}
+			_ = json.Unmarshal(raw, &loose)
+			for i := range res.Hits.Hits {
+				if i < len(loose.Hits.Hits) {
+					res.Hits.Hits[i].Raw = loose.Hits.Hits[i].Source
+				}
+			}
 			total := strconv.Itoa(res.Hits.Total.Value)
 			if res.Hits.Total.Relation == "gte" {
 				total += "+"
@@ -179,8 +194,12 @@ func searchCmd() *cobra.Command {
 				if !s.Available {
 					title += " [out of stock]"
 				}
+				detail := truncate(firstNonEmpty(s.Back, s.Feature), 40)
+				if portion := portionText(h.Raw); portion != "" {
+					detail = portion
+				}
 				fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n", s.SKU, priceText(s.Price, s.CurrentPrice, s.Discount, s.SalePercent),
-					truncate(title, 50), truncate(firstNonEmpty(s.Back, s.Feature), 40))
+					truncate(title, 50), detail)
 			}
 			if err := tw.Flush(); err != nil {
 				return err
@@ -305,7 +324,9 @@ func productCmd() *cobra.Command {
 			row("Brand", p.str("brandnm"))
 			row("Detail", firstNonEmpty(p.str("back"), p.str("feature")))
 			row("Price", priceText(p.num("price"), p.num("currentprice"), p.num("discountprice"), p.num("salepercent")))
-			if u := p.num("currentunitprice", "unitprice"); u > 0 {
+			if kg := perKg(p); kg > 0 {
+				row("Sold by weight", firstNonEmpty(p.str("pricetag"), "?")+" portion, "+tugrik(kg)+"/kg")
+			} else if u := p.num("currentunitprice", "unitprice"); u > 0 {
 				row("Unit price", tugrik(u)+" / "+firstNonEmpty(p.str("measure"), "unit"))
 			}
 			if s, e := p.str("sdate"), p.str("edate"); e != "" {
@@ -314,7 +335,15 @@ func productCmd() *cobra.Command {
 			row("Category", p.str("catid"))
 			row("Link", siteURL+"/productdetail/"+p.str("skucd"))
 			if desc {
-				row("Description", truncate(stripTags(description.Description), 500))
+				text := stripTags(description.Description)
+				if text == "" {
+					if imgs := imageLinks(description.Description); len(imgs) > 0 {
+						text = fmt.Sprintf("pictures only: %s", strings.Join(imgs, " "))
+					} else {
+						text = "(none)"
+					}
+				}
+				row("Description", truncate(text, 600))
 				row("Note", truncate(stripTags(description.Note), 300))
 			}
 			return tw.Flush()
@@ -322,6 +351,16 @@ func productCmd() *cobra.Command {
 	}
 	cmd.Flags().BoolVar(&desc, "desc", false, "also fetch the description")
 	return cmd
+}
+
+var imgSrc = regexp.MustCompile(`<img[^>]+src="([^"]+)"`)
+
+func imageLinks(html string) []string {
+	var out []string
+	for _, m := range imgSrc.FindAllStringSubmatch(html, -1) {
+		out = append(out, m[1])
+	}
+	return out
 }
 
 func stripTags(s string) string {

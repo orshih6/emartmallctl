@@ -83,6 +83,12 @@ password set on the site first.`,
 				Email:      firstNonEmpty(ci.str("email"), email),
 				SavedAt:    time.Now().UTC(),
 			}
+			a.client.Token, a.sess = s.Token, s
+			if code, err := mainStore(a); err == nil {
+				s.Store, s.StoreChecked = code, true
+			} else {
+				fmt.Fprintf(a.errOut, "warning: could not look up your store: %v\n", err)
+			}
 			if err := session.Save(s); err != nil {
 				return fmt.Errorf("signed in but could not save the session: %w", err)
 			}
@@ -237,22 +243,33 @@ func showCart(a *app) error {
 	}
 	tw := newTable(a.out)
 	fmt.Fprintln(tw, "SKU\tQTY\tPRICE\tSUBTOTAL\tPRODUCT")
-	var total float64
+	var total, saved float64
 	for _, r := range rows {
 		q := r.num("qty", "quantity")
-		price := r.num("currentprice", "price")
-		if d := r.num("discountprice"); d > 0 && d < price {
-			price = d
+		// Cart rows carry the sale price as saleprice and the saving as
+		// discountamount; price is the price before the sale.
+		price := r.num("price")
+		unit := r.num("saleprice")
+		if unit <= 0 || unit > price {
+			unit = price
 		}
-		sub := r.num("amount", "totalprice")
+		sub := r.num("amount")
 		if sub == 0 {
-			sub = price * q
+			sub = unit * q
 		}
 		total += sub
+		saved += r.num("discountamount")
+		title := truncate(r.str("title", "name"), 50)
+		if portion := portionText(r); portion != "" {
+			title += " (" + portion + ")"
+		}
 		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", r.str("skucd"), strconv.FormatFloat(q, 'f', -1, 64),
-			tugrik(price), tugrik(sub), truncate(r.str("title", "name"), 50))
+			priceText(price, unit, 0, r.num("salepercent")), tugrik(sub), title)
 	}
 	fmt.Fprintf(tw, "\t\t\t%s\ttotal before delivery\n", tugrik(total))
+	if saved > 0 {
+		fmt.Fprintf(tw, "\t\t\t%s\tsaved by sales\n", tugrik(saved))
+	}
 	return tw.Flush()
 }
 

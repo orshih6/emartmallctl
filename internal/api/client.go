@@ -45,6 +45,20 @@ func (e *Error) Error() string {
 	return "emartmall: " + msg
 }
 
+// NetError means the site could not be reached at all. For a write it does
+// not mean nothing happened: the request may have arrived.
+type NetError struct{ Err error }
+
+func (e *NetError) Error() string {
+	var ue *url.Error
+	if errors.As(e.Err, &ue) {
+		return "cannot reach emartmall.mn: " + ue.Err.Error()
+	}
+	return "cannot reach emartmall.mn: " + e.Err.Error()
+}
+
+func (e *NetError) Unwrap() error { return e.Err }
+
 // ForbiddenError is returned before anything is sent when a path is one this
 // tool never calls.
 type ForbiddenError struct{ Path string }
@@ -165,7 +179,10 @@ func (c *Client) Do(ctx context.Context, method, path string, body, out any) (js
 
 	resp, err := c.HTTP.Do(req)
 	if err != nil {
-		return nil, err
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		return nil, &NetError{Err: err}
 	}
 	defer resp.Body.Close()
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, 32<<20))
@@ -214,7 +231,7 @@ func Seg(s string) string { return url.PathEscape(s) }
 // codeMessages are the site's own texts for refusals that come with no
 // message (from its JS bundle). {name} and {qty} come from data.values.
 var codeMessages = map[string]string{
-	"200": "{name}: out of stock (нөөц хүрэлцэхгүй байна)",
+	"200": "{name}: not enough in stock (нөөц хүрэлцэхгүй байна){left}",
 	"201": "{name} in the cart is out of stock: check the cart",
 	"202": "{name}: at most {qty} can be bought",
 	"203": "{name} cannot be sold now: remove it from the cart",
@@ -244,5 +261,11 @@ func explain(code string, data json.RawMessage) string {
 	if name == "?" {
 		name = val(0)
 	}
-	return strings.NewReplacer("{name}", name, "{qty}", val(2)).Replace(tmpl)
+	left := ""
+	if q := val(2); q != "?" && q != "0" {
+		left = ", " + q + " left"
+	} else if q == "0" {
+		left = ", none left"
+	}
+	return strings.NewReplacer("{name}", name, "{qty}", val(2), "{left}", left).Replace(tmpl)
 }

@@ -14,11 +14,16 @@ import (
 
 // Session is what login leaves behind.
 type Session struct {
-	Token      string    `json:"token"`
-	CustomerID int64     `json:"customer_id,omitempty"`
-	Name       string    `json:"name,omitempty"`
-	Email      string    `json:"email,omitempty"`
-	SavedAt    time.Time `json:"saved_at"`
+	Token      string `json:"token"`
+	CustomerID int64  `json:"customer_id,omitempty"`
+	Name       string `json:"name,omitempty"`
+	Email      string `json:"email,omitempty"`
+	// Store is the store code of the main delivery address (the site sends it
+	// as x-store-x when signed in). StoreChecked records that it was looked up,
+	// so an account with no address is not asked again on every run.
+	Store        string    `json:"store,omitempty"`
+	StoreChecked bool      `json:"store_checked,omitempty"`
+	SavedAt      time.Time `json:"saved_at"`
 }
 
 // Dir is where emartmallctl keeps its files: $EMARTMALLCTL_HOME, else

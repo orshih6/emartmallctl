@@ -22,6 +22,7 @@ import (
 const (
 	exitAuth      = 3   // not signed in, or the session expired
 	exitAPI       = 4   // the API refused the request
+	exitNetwork   = 5   // the site could not be reached
 	exitBlocked   = 6   // the path is one this tool never calls
 	exitInterrupt = 130 // SIGINT
 )
@@ -52,21 +53,79 @@ type app struct {
 	client *api.Client
 	sess   *session.Session
 	out    io.Writer
+	errOut io.Writer
 }
 
 // newApp builds the client. The base URL comes only from the real environment,
 // never from a file, so nothing on disk can redirect the token elsewhere.
-func newApp(ctx context.Context, out io.Writer) (*app, error) {
+//
+// A session file that cannot be read is treated as signed out (with a
+// warning), so a damaged file never blocks the commands that need no account.
+func newApp(ctx context.Context, out, errOut io.Writer) (*app, error) {
 	c := api.New(os.Getenv("EMARTMALL_API_URL"))
-	c.Store = flagStore
 	s, err := session.Load()
 	if err != nil {
-		return nil, fmt.Errorf("reading the saved session: %w", err)
+		fmt.Fprintf(errOut, "warning: ignoring the saved session (%v); run `emartmallctl login` again\n", err)
+		s = nil
 	}
+	a := &app{ctx: ctx, client: c, sess: s, out: out, errOut: errOut}
 	if s != nil {
 		c.Token = s.Token
 	}
-	return &app{ctx: ctx, client: c, sess: s, out: out}, nil
+	switch {
+	case flagStore == "all":
+		c.Store = ""
+	case flagStore != "":
+		c.Store = flagStore
+	case s != nil:
+		if !s.StoreChecked {
+			a.rememberStore() // sessions saved before the store was kept
+		}
+		c.Store = s.Store
+	}
+	return a, nil
+}
+
+// rememberStore looks up the main address's store code and saves it in the
+// session. A failure only means searches show every store, so it warns.
+func (a *app) rememberStore() {
+	code, err := mainStore(a)
+	if err != nil {
+		if !errors.Is(err, api.ErrAuth) {
+			fmt.Fprintf(a.errOut, "warning: could not look up your store: %v\n", err)
+		}
+		return
+	}
+	a.sess.Store, a.sess.StoreChecked = code, true
+	if err := session.Save(a.sess); err != nil {
+		fmt.Fprintf(a.errOut, "warning: could not save the session: %v\n", err)
+	}
+}
+
+// mainStore is the store code (sectorcd) of the main delivery address, as the
+// site picks it. Empty when the account has no address.
+func mainStore(a *app) (string, error) {
+	var c struct {
+		Addrs []rec `json:"addrs"`
+		Main  rec   `json:"main"`
+	}
+	if _, err := a.client.Get(a.ctx, "/customer", &c); err != nil {
+		return "", err
+	}
+	if code := c.Main.str("sectorcd"); code != "" {
+		return code, nil
+	}
+	for _, ad := range c.Addrs {
+		if ad.num("ismain") == 1 && ad.str("sectorcd") != "" {
+			return ad.str("sectorcd"), nil
+		}
+	}
+	for _, ad := range c.Addrs {
+		if code := ad.str("sectorcd"); code != "" {
+			return code, nil
+		}
+	}
+	return "", nil
 }
 
 // needLogin fails early, without a request, when there is no session.
@@ -107,7 +166,7 @@ blocked in the client itself.`,
 		Version:       buildVersion(),
 	}
 	root.PersistentFlags().BoolVar(&flagJSON, "json", false, "print the API's data as JSON")
-	root.PersistentFlags().StringVar(&flagStore, "store", "", `store code sent as x-store-x (see the stores command; "51" is NoBrand)`)
+	root.PersistentFlags().StringVar(&flagStore, "store", "", `store code sent as x-store-x; signed in, your main address's store is the default; "all" sends none (see the stores command)`)
 
 	root.AddCommand(
 		searchCmd(), suggestCmd(), productCmd(), categoriesCmd(),
@@ -132,6 +191,7 @@ func Execute() int {
 	fmt.Fprintln(os.Stderr, "error:", err)
 	var apiErr *api.Error
 	var blocked *api.ForbiddenError
+	var netErr *api.NetError
 	switch {
 	case ctx.Err() != nil:
 		return exitInterrupt
@@ -141,6 +201,8 @@ func Execute() int {
 		return exitBlocked
 	case errors.As(err, &apiErr):
 		return exitAPI
+	case errors.As(err, &netErr):
+		return exitNetwork
 	}
 	return 1
 }
@@ -148,7 +210,7 @@ func Execute() int {
 // run wraps a command body with an app.
 func run(fn func(a *app, args []string) error) func(*cobra.Command, []string) error {
 	return func(cmd *cobra.Command, args []string) error {
-		a, err := newApp(cmd.Context(), cmd.OutOrStdout())
+		a, err := newApp(cmd.Context(), cmd.OutOrStdout(), cmd.ErrOrStderr())
 		if err != nil {
 			return err
 		}
