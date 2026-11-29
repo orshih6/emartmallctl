@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -20,6 +21,9 @@ func TestSaveLoadClear(t *testing.T) {
 	}
 	dir, _ := Dir()
 	for p, want := range map[string]os.FileMode{dir: 0o700, filepath.Join(dir, "session.json"): 0o600} {
+		if runtime.GOOS == "windows" {
+			break // Windows has no Unix permission bits
+		}
 		st, err := os.Stat(p)
 		if err != nil || st.Mode().Perm() != want {
 			t.Errorf("%s: mode %v, want %v (%v)", p, st.Mode().Perm(), want, err)
