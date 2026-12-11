@@ -179,7 +179,7 @@ blocked in the client itself.`,
 		storesCmd(),
 		loginCmd(), logoutCmd(), whoamiCmd(),
 		cartCmd(), wishlistCmd(), ordersCmd(), addressesCmd(), viewedCmd(),
-		apiCmd(),
+		apiCmd(), mcpCmd(),
 	)
 	return root
 }

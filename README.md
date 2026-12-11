@@ -81,6 +81,44 @@ the website first.
 
 Every command takes `--json` to print the site's own data instead of a table, for `jq` and scripts.
 
+## As an MCP server (Claude Code and other assistants)
+
+`emartmallctl mcp` serves the same features as [Model Context Protocol](https://modelcontextprotocol.io)
+tools, signed in with the saved login (signed out, only the public tools work):
+
+```sh
+claude mcp add emartmall -- emartmallctl mcp               # cart and wishlist changes allowed
+claude mcp add emartmall -- emartmallctl mcp --read-only   # no tool that changes anything
+```
+
+Read: `search_products`, `suggest_words`, `get_product`, `list_categories`, `list_discounts`,
+`list_new_products`, `list_stores`; signed in: `view_cart`, `my_wishlist`, `recently_viewed`,
+`my_orders`, `get_order`, `my_addresses`.
+Writes: `cart_add`, `cart_set`, `cart_remove`, `cart_clear`, `wishlist_add`, `wishlist_remove`. Without
+`confirm=true` they change nothing and return a preview for you to approve. There is no tool that
+checks out or pays.
+
+**Over HTTP.** `--http ADDR` serves streamable HTTP at `/mcp` instead of stdio. Every request needs
+`Authorization: Bearer <token>`, where the token is `EMARTMALLCTL_MCP_TOKEN` (at least 16 characters;
+it refuses to start without one). `GET /healthz` answers `ok` without a token.
+
+```sh
+export EMARTMALLCTL_MCP_TOKEN=$(openssl rand -hex 24)
+emartmallctl mcp --http 127.0.0.1:8811
+claude mcp add --transport http emartmall http://127.0.0.1:8811/mcp \
+  --header "Authorization: Bearer $EMARTMALLCTL_MCP_TOKEN"
+```
+
+A container image runs exactly that on port 8811:
+
+```sh
+docker run -e EMARTMALLCTL_MCP_TOKEN=... -p 8811:8811 \
+  -v emartmallctl:/home/nonroot/.config/emartmallctl ghcr.io/orshih6/emartmallctl
+```
+
+Its session file is `/home/nonroot/.config/emartmallctl/session.json`; mount a volume there to keep a
+sign-in. Serve it behind TLS when it is not on localhost: the bearer token is the only protection.
+
 ## Good to know
 
 - **Which store.** Signed in, every command uses the store of your main delivery address, as the
